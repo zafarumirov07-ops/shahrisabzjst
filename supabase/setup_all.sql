@@ -773,7 +773,7 @@ language sql stable security invoker as $$
     select p.kind as type, p.id, p.slug, p.title, p.excerpt as snippet, p.cover_url,
            p.published_at as at,
            public.search_norm(public.i18n_text(p.title)) as head,
-           public.search_norm(public.i18n_text(p.title) || ' ' || public.i18n_text(p.excerpt) || ' ' || public.i18n_text(p.body)) as hay
+           public.search_norm(public.i18n_text(p.title) || ' ' || public.i18n_text(p.excerpt) || ' ' || public.i18n_text(p.body) || ' ' || coalesce(p.author, '')) as hay
     from public.posts p
     where p.site = p_site and p.status = 'published' and p.published_at <= now()
     union all
