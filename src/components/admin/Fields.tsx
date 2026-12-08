@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Icon, { type IconName } from '@/components/Icon';
 import { LOCALES, LOCALE_LABELS, type Locale } from '@/lib/i18n/config';
@@ -195,41 +195,61 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
   const zoneRef = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [waitingPaste, setWaitingPaste] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const displayName = value ? value.split('/').pop()?.replace(/^[a-z0-9]+-/, '') || value : '';
 
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
-    setError(null);
-    setUploading(true);
-    try {
-      const path = await uploadHtmlTest(file);
-      onChange(path);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
+  const handleFile = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      setError(null);
+      setNotice(null);
+      setWaitingPaste(false);
+      setUploading(true);
+      try {
+        const path = await uploadHtmlTest(file);
+        onChange(path);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+      } finally {
+        setUploading(false);
+        if (inputRef.current) inputRef.current.value = '';
+      }
+    },
+    [onChange],
+  );
+
+  // Sahifaning istalgan joyida Ctrl+V bosilganda papkadan nusxalangan .html faylni (yoki kutilayotgan HTML kodni) darhol qabul qiladi
+  useEffect(() => {
+    function onWinPaste(e: ClipboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable),
+      );
+      const files = filesFromPasteData(e.clipboardData, 'html', {
+        allowTextHtml: waitingPaste || !inEditable,
+      });
+      if (files[0]) {
+        e.preventDefault();
+        void handleFile(files[0]);
+      }
     }
-  }
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [handleFile, waitingPaste]);
 
   async function handlePasteClick() {
     setError(null);
+    setNotice(null);
     zoneRef.current?.focus();
-    const { files, hint } = await readFilesFromClipboard('html');
+    const { files, waitForKey, hint } = await readFilesFromClipboard('html');
     if (files[0]) {
       await handleFile(files[0]);
-    } else if (hint) {
-      setError(hint);
-    }
-  }
-
-  function handlePasteEvent(e: React.ClipboardEvent) {
-    const files = filesFromPasteData(e.clipboardData, 'html');
-    if (files[0]) {
-      e.preventDefault();
-      void handleFile(files[0]);
+    } else if (waitForKey && hint) {
+      setWaitingPaste(true);
+      setNotice(hint);
     }
   }
 
@@ -237,7 +257,6 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
     <div
       ref={zoneRef}
       tabIndex={0}
-      onPaste={handlePasteEvent}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -261,7 +280,7 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
       {value ? (
         <div
           className={`flex flex-wrap items-center gap-3 rounded-xl border p-3.5 transition ${
-            dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
+            dragging || waitingPaste ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
           }`}
         >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700">
@@ -295,7 +314,7 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
               className="btn-outline !px-3.5 !py-1.5 text-sm"
               disabled={uploading}
               onClick={() => void handlePasteClick()}
-              title="Nusxalangan HTML fayl yoki kodni qo‘yish"
+              title="Nusxalangan HTML fayl yoki kodni qo‘yish (klaviaturada Ctrl+V ham ishlaydi)"
             >
               <Icon name="clipboard" className="h-4 w-4" />
               Ctrl+V
@@ -313,14 +332,14 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
       ) : (
         <div
           className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition ${
-            dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
+            dragging || waitingPaste ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
           }`}
         >
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-accent">
             <Icon name="upload" className="h-6 w-6" />
           </span>
           <div>
-            <p className="text-sm font-semibold">HTML test faylini tashlang (drag-drop), tanlang yoki Ctrl+V bosing</p>
+            <p className="text-sm font-semibold">HTML test faylini tashlang (drag-drop), tanlang yoki klaviaturada Ctrl+V bosing</p>
             <p className="mt-0.5 text-xs text-muted">.html / .htm fayl yoki nusxalangan HTML kod (50 MB gacha)</p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
@@ -338,7 +357,7 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
               className="btn-outline"
               disabled={uploading}
               onClick={() => void handlePasteClick()}
-              title="Nusxalangan HTML fayl yoki kodni qo‘yish"
+              title="Nusxalangan HTML kod yoki faylni qo‘yish"
             >
               <Icon name="clipboard" className="h-4 w-4" />
               Ctrl+V (Joylashtirish)
@@ -347,6 +366,7 @@ export function HtmlFileField({ value, onChange }: { value: string; onChange: (v
         </div>
       )}
 
+      {notice && <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-accent">{notice}</p>}
       {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
     </div>
   );
@@ -356,35 +376,57 @@ export function ImageField({ value, onChange }: { value: string; onChange: (v: s
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [waitingPaste, setWaitingPaste] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const zoneRef = useRef<HTMLDivElement>(null);
 
-  async function uploadDirect(file: File | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Faqat rasm faylini yuklash mumkin.');
-      return;
+  const uploadDirect = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      if (!file.type.startsWith('image/') && !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(file.name)) {
+        setError('Faqat rasm faylini yuklash mumkin.');
+        return;
+      }
+      setError(null);
+      setNotice(null);
+      setWaitingPaste(false);
+      setUploading(true);
+      try {
+        const row = await uploadFile(file);
+        onChange(row.url);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+      } finally {
+        setUploading(false);
+      }
+    },
+    [onChange],
+  );
+
+  useEffect(() => {
+    if (!waitingPaste) return;
+    function onWinPaste(e: ClipboardEvent) {
+      const files = filesFromPasteData(e.clipboardData, 'image');
+      if (files[0]) {
+        e.preventDefault();
+        void uploadDirect(files[0]);
+      }
     }
-    setError(null);
-    setUploading(true);
-    try {
-      const row = await uploadFile(file);
-      onChange(row.url);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
-    } finally {
-      setUploading(false);
-    }
-  }
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [uploadDirect, waitingPaste]);
 
   async function handlePasteClick() {
     setError(null);
+    setNotice(null);
     zoneRef.current?.focus();
-    const { files, hint } = await readFilesFromClipboard('image');
+    const { files, waitForKey, hint } = await readFilesFromClipboard('image');
     if (files[0]) {
       await uploadDirect(files[0]);
-    } else if (hint) {
-      setError(hint);
+    } else if (waitForKey && hint) {
+      setWaitingPaste(true);
+      setNotice(hint);
     }
   }
 
@@ -413,7 +455,7 @@ export function ImageField({ value, onChange }: { value: string; onChange: (v: s
     >
       <div
         className={`flex flex-wrap items-center gap-4 rounded-xl border border-dashed p-3 transition ${
-          dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page/60'
+          dragging || waitingPaste ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page/60'
         }`}
       >
         <div className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-page text-center text-xs text-muted">
@@ -448,6 +490,7 @@ export function ImageField({ value, onChange }: { value: string; onChange: (v: s
           )}
         </div>
       </div>
+      {notice && <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-accent">{notice}</p>}
       {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
       {open && (
         <MediaPicker

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AttachmentKind, AttachmentsConfig } from '@/lib/admin/resources';
 import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
 import { uploadFile } from '@/lib/admin/upload';
@@ -40,36 +40,61 @@ export default function AttachmentsEditor({
   const [embedUrl, setEmbedUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [waitingPaste, setWaitingPaste] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function uploadMany(files: FileList | File[] | null) {
-    const list = files ? Array.from(files) : [];
-    if (list.length === 0) return;
-    setUploading(true);
-    setError(null);
-    const added: AttachmentItem[] = [];
-    for (const file of list) {
-      try {
-        const row = await uploadFile(file);
-        if (config.kinds.includes(row.kind)) {
-          added.push({ kind: row.kind, url: row.url, text: '' });
-        } else {
-          setError(`"${file.name}" bu bo‘limda ruxsat etilmagan.`);
+  const uploadMany = useCallback(
+    async (files: FileList | File[] | null) => {
+      const list = files ? Array.from(files) : [];
+      if (list.length === 0) return;
+      setUploading(true);
+      setError(null);
+      setNotice(null);
+      setWaitingPaste(false);
+      const added: AttachmentItem[] = [];
+      for (const file of list) {
+        try {
+          const row = await uploadFile(file);
+          if (config.kinds.includes(row.kind)) {
+            added.push({ kind: row.kind, url: row.url, text: '' });
+          } else {
+            setError(`"${file.name}" bu bo‘limda ruxsat etilmagan.`);
+          }
+        } catch (e) {
+          setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
         }
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+      }
+      setUploading(false);
+      if (added.length > 0) onChange([...items, ...added]);
+    },
+    [config.kinds, items, onChange],
+  );
+
+  useEffect(() => {
+    if (!waitingPaste) return;
+    function onWinPaste(e: ClipboardEvent) {
+      const mode = config.kinds.every((k) => k === 'image' || k === 'embed') ? 'image' : 'any';
+      const files = filesFromPasteData(e.clipboardData, mode);
+      if (files.length > 0) {
+        e.preventDefault();
+        void uploadMany(files);
       }
     }
-    setUploading(false);
-    if (added.length > 0) onChange([...items, ...added]);
-  }
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [config.kinds, uploadMany, waitingPaste]);
 
   async function onPasteClick() {
     setError(null);
+    setNotice(null);
     const mode = config.kinds.every((k) => k === 'image' || k === 'embed') ? 'image' : 'any';
-    const { files, hint } = await readFilesFromClipboard(mode);
+    const { files, waitForKey, hint } = await readFilesFromClipboard(mode);
     if (files.length > 0) await uploadMany(files);
-    else if (hint) setError(hint);
+    else if (waitForKey && hint) {
+      setWaitingPaste(true);
+      setNotice(hint);
+    }
   }
 
   function move(index: number, dir: -1 | 1) {
@@ -132,6 +157,7 @@ export default function AttachmentsEditor({
           {uploading ? 'Yuklanmoqda…' : 'Ctrl+V'}
         </button>
       </div>
+      {notice && <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-accent">{notice}</p>}
       {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
 
       {config.kinds.includes('embed') && (

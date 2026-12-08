@@ -12,6 +12,7 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
   const [filter, setFilter] = useState<'all' | MediaRow['kind']>('all');
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -21,6 +22,7 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
     if (list.length === 0) return;
     setUploading(true);
     setError(null);
+    setNotice(null);
     for (const file of list) {
       try {
         const row = await uploadFile(file);
@@ -49,9 +51,10 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
 
   async function onPasteClick() {
     setError(null);
+    setNotice(null);
     const { files, hint } = await readFilesFromClipboard('any');
     if (files.length > 0) await onFiles(files);
-    else if (hint) setError(hint);
+    else if (hint) setNotice(hint);
   }
 
   async function remove(item: MediaRow) {
@@ -116,6 +119,7 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
       <p className="text-xs text-muted">
         Fayllarni shu yerga tashlang (drag-drop), Ctrl+V bosing yoki tugmadan tanlang. Bitta fayl 50 MB gacha. Katta videolarni YouTube ga joylab, post ichida &quot;Video havola&quot; sifatida qo‘shing. Rasmlar avtomatik siqiladi.
       </p>
+      {notice && <p className="rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-accent">{notice}</p>}
       {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
 
       {shown.length === 0 ? (

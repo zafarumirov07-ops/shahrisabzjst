@@ -64,6 +64,7 @@ function MediaPickerInner({
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Kind>(kinds[0]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,6 +95,7 @@ function MediaPickerInner({
       if (list.length === 0) return;
       setUploading(true);
       setError(null);
+      setNotice(null);
       const uploaded: MediaRow[] = [];
       for (const file of list) {
         try {
@@ -126,9 +128,10 @@ function MediaPickerInner({
 
   async function onPasteClick() {
     setError(null);
+    setNotice(null);
     const { files, hint } = await readFilesFromClipboard(filter === 'image' ? 'image' : 'any');
     if (files.length > 0) await onFiles(files);
-    else if (hint) setError(hint);
+    else if (hint) setNotice(hint);
   }
 
   return (
@@ -175,6 +178,7 @@ function MediaPickerInner({
             void onFiles(e.dataTransfer.files);
           }}
         >
+          {notice && <p className="mb-3 rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-accent">{notice}</p>}
           {error && <p className="mb-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
           {loading ? (
             <p className="py-10 text-center text-muted">Yuklanmoqda…</p>

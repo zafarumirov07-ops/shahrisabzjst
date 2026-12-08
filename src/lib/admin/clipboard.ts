@@ -24,29 +24,38 @@ function htmlTextToFile(text: string): File {
   return new File([text], name, { type: 'text/html' });
 }
 
-/** Klaviatura Ctrl+V (paste event) dan fayl yoki HTML kodini ajratib oladi. */
-export function filesFromPasteData(dt: DataTransfer | null | undefined, mode: PasteMode): File[] {
+function matchesMode(file: File, mode: PasteMode): boolean {
+  if (mode === 'image') {
+    return file.type.startsWith('image/') || /\.(?:png|jpe?g|webp|gif|avif)$/i.test(file.name);
+  }
+  if (mode === 'html') {
+    return /\.html?$/i.test(file.name) || file.type === 'text/html' || file.type === 'application/xhtml+xml';
+  }
+  return true;
+}
+
+/** Klaviatura Ctrl+V (paste event) dan fayl (papkadan nusxalangan fayl, skrinshot) yoki HTML kodini ajratib oladi. */
+export function filesFromPasteData(
+  dt: DataTransfer | null | undefined,
+  mode: PasteMode,
+  opts: { allowTextHtml?: boolean } = {},
+): File[] {
   if (!dt) return [];
   const out: File[] = [];
 
   for (const file of Array.from(dt.files ?? [])) {
-    if (mode === 'image' && !file.type.startsWith('image/')) continue;
-    if (mode === 'html' && !/\.html?$/i.test(file.name) && file.type !== 'text/html') continue;
-    out.push(file);
+    if (matchesMode(file, mode)) out.push(file);
   }
   if (out.length > 0) return out;
 
   for (const item of Array.from(dt.items ?? [])) {
     if (item.kind !== 'file') continue;
     const f = item.getAsFile();
-    if (!f) continue;
-    if (mode === 'image' && !f.type.startsWith('image/')) continue;
-    if (mode === 'html' && !/\.html?$/i.test(f.name) && f.type !== 'text/html') continue;
-    out.push(f);
+    if (f && matchesMode(f, mode)) out.push(f);
   }
   if (out.length > 0) return out;
 
-  if (mode === 'html') {
+  if (mode === 'html' && opts.allowTextHtml !== false) {
     const plain = dt.getData('text/plain');
     if (looksLikeHtml(plain)) return [htmlTextToFile(plain)];
     const html = dt.getData('text/html');
@@ -56,16 +65,28 @@ export function filesFromPasteData(dt: DataTransfer | null | undefined, mode: Pa
   return [];
 }
 
-/** "Ctrl+V" tugmasi bosilganda bufer (clipboard) dan rasm/fayl/HTML o'qiydi. */
-export async function readFilesFromClipboard(mode: PasteMode): Promise<{ files: File[]; hint?: string }> {
+/**
+ * "Ctrl+V" tugmasi bosilganda bufer (clipboard) dan rasm/HTML kodini o'qiydi.
+ * Eslatma: Chrome/Edge papkadan nusxalangan OS fayllarini JS tugmasiga bermaydi —
+ * bunday holatda waitForKey=true qaytadi va foydalanuvchi klaviaturada Ctrl+V bossa darhol yuklanadi.
+ */
+export async function readFilesFromClipboard(mode: PasteMode): Promise<{
+  files: File[];
+  waitForKey?: boolean;
+  hint?: string;
+}> {
+  const keyHint =
+    mode === 'html'
+      ? 'Papkadan nusxalangan .html faylni joylashtirish uchun hoziroq klaviaturada Ctrl+V bosing (brauzer faylni faqat klaviatura orqali o‘qishga ruxsat beradi).'
+      : 'Papkadan nusxalangan faylni joylashtirish uchun hoziroq klaviaturada Ctrl+V bosing (brauzer faylni faqat klaviatura orqali o‘qishga ruxsat beradi).';
+
   if (typeof navigator === 'undefined' || !navigator.clipboard) {
-    return { files: [], hint: 'Brauzer buferga kirishni chekladi. Klaviaturada Ctrl+V bosing.' };
+    return { files: [], waitForKey: true, hint: keyHint };
   }
 
   const files: File[] = [];
 
   if (mode === 'html') {
-    // Avval oddiy matn (nusxalangan HTML kodi) ni tekshiramiz — eng ko'p ishlatiladigan holat
     try {
       const text = await navigator.clipboard.readText();
       if (looksLikeHtml(text)) {
@@ -101,15 +122,9 @@ export async function readFilesFromClipboard(mode: PasteMode): Promise<{ files: 
       }
       if (files.length > 0) return { files };
     } catch {
-      return { files: [], hint: 'Buferga ruxsat berilmadi. Klaviaturada Ctrl+V bosing.' };
+      return { files: [], waitForKey: true, hint: keyHint };
     }
   }
 
-  return {
-    files: [],
-    hint:
-      mode === 'html'
-        ? 'Buferda HTML kod yoki fayl topilmadi. Fayl nusxalagan bo‘lsangiz klaviaturada Ctrl+V bosing.'
-        : 'Buferda mos rasm/fayl topilmadi. Fayl nusxalagan bo‘lsangiz klaviaturada Ctrl+V bosing.',
-  };
+  return { files: [], waitForKey: true, hint: keyHint };
 }
