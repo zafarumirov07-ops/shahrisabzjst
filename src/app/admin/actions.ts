@@ -9,6 +9,7 @@ import { createSession, destroySession, verifyCredentials } from '@/lib/admin/se
 import { RESOURCES, SOCIAL_KEYS, type Field } from '@/lib/admin/resources';
 import type { MediaRow } from '@/lib/admin/upload';
 import { LOCALES } from '@/lib/i18n/config';
+import { TEST_HTML_PATH_RE } from '@/lib/tests-html';
 import { slugify } from '@/lib/utils';
 
 export type ActionResult = { ok?: boolean; error?: string; id?: string; warning?: 'quota' | 'error' };
@@ -112,6 +113,9 @@ export async function saveRecord(
       const suffix = f.type.startsWith('i18n') ? " (kamida bitta tilda)" : '';
       return { error: `"${f.label}"${suffix} to'ldirilishi shart` };
     }
+    if (f.type === 'html' && payload[f.name] && !TEST_HTML_PATH_RE.test(String(payload[f.name]))) {
+      return { error: "Noto'g'ri HTML fayl yo'li. Faylni qayta yuklang." };
+    }
   }
 
   if (res.hasSite && !sites.includes(String(payload.site) as 'main' | 'talimsifati')) {
@@ -120,16 +124,23 @@ export async function saveRecord(
 
   // Bo'sh tillarni avtomatik to'ldirish (mavjud yozuv bilan solishtiriladi)
   const i18nNames = res.fields.filter((f) => f.type.startsWith('i18n')).map((f) => f.name);
+  const hasHtmlField = res.fields.some((f) => f.type === 'html');
   let existing: Record<string, unknown> | null = null;
   let autoSupported = true;
-  if (id && i18nNames.length) {
-    let r = await supabase.from(res.table).select([...i18nNames, 'auto_langs'].join(',')).eq('id', id).maybeSingle();
-    if (r.error) {
+  if (id && (i18nNames.length || hasHtmlField)) {
+    const selectCols = [...i18nNames, ...(hasHtmlField ? ['html_path'] : [])];
+    let r = await supabase
+      .from(res.table)
+      .select([...selectCols, ...(i18nNames.length ? ['auto_langs'] : [])].join(','))
+      .eq('id', id)
+      .maybeSingle();
+    if (r.error && i18nNames.length) {
       autoSupported = false; // auto_langs ustuni hali yo'q (migratsiya ishga tushirilmagan)
-      r = await supabase.from(res.table).select(i18nNames.join(',')).eq('id', id).maybeSingle();
+      r = await supabase.from(res.table).select(selectCols.join(',')).eq('id', id).maybeSingle();
     }
     existing = (r.data as unknown as Record<string, unknown>) ?? null;
   }
+  const oldHtmlPath = hasHtmlField && typeof existing?.html_path === 'string' ? existing.html_path : null;
   const auto = await applyAutoTranslate(res, payload, existing, options.autoTranslate !== false);
   if (i18nNames.length && autoSupported) payload.auto_langs = auto.autoLangs;
 
@@ -162,6 +173,7 @@ export async function saveRecord(
   for (let attempt = 0; attempt < 3; attempt++) {
     if (id) {
       let upd = supabase.from(res.table).update(payload).eq('id', id);
+      if (res.hasSite) upd = upd.in('site', sites);
       if (res.scope) upd = upd.in(res.scope.field, res.scope.values);
       const { data, error } = await upd.select('id');
       if (error) lastError = error;
@@ -230,20 +242,37 @@ export async function saveRecord(
     if (failed?.error) return { error: `Biriktirmani saqlashda xatolik: ${failed.error.message}` };
   }
 
+  // Test fayli almashtirilgan bo'lsa, eski faylni Storage'dan tozalaymiz
+  if (oldHtmlPath && payload.html_path && oldHtmlPath !== payload.html_path && TEST_HTML_PATH_RE.test(oldHtmlPath)) {
+    await supabase.storage.from('tests').remove([oldHtmlPath]);
+  }
+
   refreshPublic();
   return { ok: true, id: recordId, warning: auto.warning };
 }
 
 export async function deleteRecord(resourceKey: string, id: string): Promise<ActionResult> {
-  const { supabase } = await requireStaff();
+  const { supabase, profile } = await requireStaff();
   const res = RESOURCES[resourceKey];
   if (!res) return { error: "Noma'lum bo'lim" };
 
+  const sites = allowedSites(profile.role);
+  if (res.mainOnly && !sites.includes('main')) return { error: "Bu bo'limga ruxsatingiz yo'q" };
+
+  const selectCols = res.table === 'tests' ? 'id, html_path' : 'id';
   let del = supabase.from(res.table).delete().eq('id', id);
+  if (res.hasSite) del = del.in('site', sites);
   if (res.scope) del = del.in(res.scope.field, res.scope.values);
-  const { data, error } = await del.select('id');
+  const { data, error } = await del.select(selectCols);
   if (error) return { error: `O'chirishda xatolik: ${error.message}` };
   if (!data || data.length === 0) return { error: "O'chirib bo'lmadi: ruxsat yo'q yoki topilmadi" };
+
+  if (res.table === 'tests') {
+    const htmlPath = (data[0] as unknown as { html_path?: string | null })?.html_path;
+    if (htmlPath && TEST_HTML_PATH_RE.test(htmlPath)) {
+      await supabase.storage.from('tests').remove([htmlPath]);
+    }
+  }
 
   refreshPublic();
   return { ok: true };
@@ -317,6 +346,29 @@ export async function createUploadTarget(
 
   const { data, error } = await supabase.storage.from('media').createSignedUploadUrl(path);
   if (error || !data) return { error: `Yuklash manzilini olishda xatolik: ${error?.message}` };
+  return { path, token: data.token };
+}
+
+export async function createTestUploadTarget(
+  fileName: string,
+  size: number,
+): Promise<{ error?: string; path?: string; token?: string }> {
+  const { supabase } = await requireStaff();
+  if (size <= 0) return { error: "Fayl bo'sh" };
+  if (size > MAX_UPLOAD) return { error: 'Fayl 50 MB dan katta' };
+  const ext = (fileName.split('.').pop() || '').toLowerCase();
+  if (ext !== 'html' && ext !== 'htm') {
+    return { error: 'Faqat .html yoki .htm formatdagi test faylini yuklash mumkin' };
+  }
+
+  const now = new Date();
+  const base = slugify(fileName.replace(/\.[^.]+$/, '')) || 'test';
+  const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Math.random()
+    .toString(36)
+    .slice(2, 10)}-${base}.html`;
+
+  const { data, error } = await supabase.storage.from('tests').createSignedUploadUrl(path);
+  if (error || !data) return { error: `Test yuklash manzilini olishda xatolik: ${error?.message}` };
   return { path, token: data.token };
 }
 

@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: 'Tahrir tarixi' };
 const TABLES: Record<string, string> = {
   posts: 'Postlar',
   post_media: 'Post biriktirmalari',
+  tests: 'Onlayn testlar',
   pages: 'Sahifalar',
   staff: 'Jamoa',
   departments: "Bo'limlar",
@@ -48,7 +49,7 @@ function changes(oldData: Json, newData: Json): Array<{ key: string; from: strin
 
 function label(table: string, row: Json): string {
   if (!row) return '';
-  const t = row.title ?? row.name ?? row.full_name ?? row.email;
+  const t = row.title ?? row.subject ?? row.name ?? row.full_name ?? row.email;
   if (t && typeof t === 'object') return String((t as Record<string, string>).uz ?? '');
   return t ? String(t) : '';
 }

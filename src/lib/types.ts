@@ -138,7 +138,22 @@ export type SiteSettings = {
   };
 };
 
-export type SearchType = PostKind | 'event' | 'album' | 'program' | 'page';
+export type TestItem = {
+  id: string;
+  site: Site;
+  slug: string;
+  subject: I18n;
+  description: I18n;
+  teacher: string | null;
+  question_count: number | null;
+  duration_minutes: number | null;
+  html_path: string;
+  cover_url: string | null;
+  sort_order: number;
+  view_count: number;
+};
+
+export type SearchType = PostKind | 'event' | 'album' | 'program' | 'page' | 'test';
 
 export type SearchHit = {
   type: SearchType;

@@ -5,7 +5,8 @@ import dynamic from 'next/dynamic';
 import Icon, { type IconName } from '@/components/Icon';
 import { LOCALES, LOCALE_LABELS, type Locale } from '@/lib/i18n/config';
 import { SOCIAL_KEYS, type Field, type Option } from '@/lib/admin/resources';
-import { toLocalInput } from '@/lib/admin/upload';
+import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
+import { toLocalInput, uploadFile, uploadHtmlTest } from '@/lib/admin/upload';
 import { needsRaw } from '@/lib/admin/rich-text';
 import MediaPicker from './MediaPicker';
 import RichEditor from './RichEditor';
@@ -189,28 +190,265 @@ function RawMarkdownEditor({
   );
 }
 
+export function HtmlFileField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const displayName = value ? value.split('/').pop()?.replace(/^[a-z0-9]+-/, '') || value : '';
+
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setUploading(true);
+    try {
+      const path = await uploadHtmlTest(file);
+      onChange(path);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  async function handlePasteClick() {
+    setError(null);
+    zoneRef.current?.focus();
+    const { files, hint } = await readFilesFromClipboard('html');
+    if (files[0]) {
+      await handleFile(files[0]);
+    } else if (hint) {
+      setError(hint);
+    }
+  }
+
+  function handlePasteEvent(e: React.ClipboardEvent) {
+    const files = filesFromPasteData(e.clipboardData, 'html');
+    if (files[0]) {
+      e.preventDefault();
+      void handleFile(files[0]);
+    }
+  }
+
+  return (
+    <div
+      ref={zoneRef}
+      tabIndex={0}
+      onPaste={handlePasteEvent}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void handleFile(e.dataTransfer.files?.[0]);
+      }}
+      className="space-y-2.5 outline-none"
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".html,.htm,text/html"
+        className="hidden"
+        onChange={(e) => void handleFile(e.target.files?.[0])}
+      />
+
+      {value ? (
+        <div
+          className={`flex flex-wrap items-center gap-3 rounded-xl border p-3.5 transition ${
+            dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
+          }`}
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700">
+            <Icon name="clipboard" className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{displayName}</p>
+            <p className="truncate text-xs text-muted">{value}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`/admin/api/test-preview?path=${encodeURIComponent(value)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-outline !px-3.5 !py-1.5 text-sm"
+            >
+              <Icon name="eye" className="h-4 w-4" />
+              Sinab ko‘rish
+            </a>
+            <button
+              type="button"
+              className="btn-outline !px-3.5 !py-1.5 text-sm"
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Icon name="upload" className="h-4 w-4" />
+              {uploading ? 'Yuklanmoqda…' : 'Almashtirish'}
+            </button>
+            <button
+              type="button"
+              className="btn-outline !px-3.5 !py-1.5 text-sm"
+              disabled={uploading}
+              onClick={() => void handlePasteClick()}
+              title="Nusxalangan HTML fayl yoki kodni qo‘yish"
+            >
+              <Icon name="clipboard" className="h-4 w-4" />
+              Ctrl+V
+            </button>
+            <button
+              type="button"
+              className="btn-outline !px-3.5 !py-1.5 text-sm !text-red-600"
+              disabled={uploading}
+              onClick={() => onChange('')}
+            >
+              Olib tashlash
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition ${
+            dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page'
+          }`}
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-accent">
+            <Icon name="upload" className="h-6 w-6" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">HTML test faylini tashlang (drag-drop), tanlang yoki Ctrl+V bosing</p>
+            <p className="mt-0.5 text-xs text-muted">.html / .htm fayl yoki nusxalangan HTML kod (50 MB gacha)</p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Icon name="upload" className="h-4 w-4" />
+              {uploading ? 'Yuklanmoqda…' : 'HTML fayl tanlash'}
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={uploading}
+              onClick={() => void handlePasteClick()}
+              title="Nusxalangan HTML fayl yoki kodni qo‘yish"
+            >
+              <Icon name="clipboard" className="h-4 w-4" />
+              Ctrl+V (Joylashtirish)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 export function ImageField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
+
+  async function uploadDirect(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Faqat rasm faylini yuklash mumkin.');
+      return;
+    }
+    setError(null);
+    setUploading(true);
+    try {
+      const row = await uploadFile(file);
+      onChange(row.url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handlePasteClick() {
+    setError(null);
+    zoneRef.current?.focus();
+    const { files, hint } = await readFilesFromClipboard('image');
+    if (files[0]) {
+      await uploadDirect(files[0]);
+    } else if (hint) {
+      setError(hint);
+    }
+  }
+
   return (
-    <div className="flex items-center gap-4">
-      <div className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-page text-xs text-muted">
-        {value ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="h-full w-full object-cover" />
-        ) : (
-          'Rasm yo‘q'
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-outline" onClick={() => setOpen(true)}>
-          {value ? 'Almashtirish' : 'Rasm tanlash / yuklash'}
-        </button>
-        {value && (
-          <button type="button" className="btn-outline" onClick={() => onChange('')}>
-            Olib tashlash
+    <div
+      ref={zoneRef}
+      tabIndex={0}
+      onPaste={(e) => {
+        const files = filesFromPasteData(e.clipboardData, 'image');
+        if (files[0]) {
+          e.preventDefault();
+          void uploadDirect(files[0]);
+        }
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void uploadDirect(e.dataTransfer.files?.[0]);
+      }}
+      className="space-y-2 outline-none"
+    >
+      <div
+        className={`flex flex-wrap items-center gap-4 rounded-xl border border-dashed p-3 transition ${
+          dragging ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page/60'
+        }`}
+      >
+        <div className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-page text-center text-xs text-muted">
+          {value ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={value} alt="" className="h-full w-full object-cover" />
+          ) : uploading ? (
+            'Yuklanmoqda…'
+          ) : (
+            'Rasm tashlang'
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-outline" disabled={uploading} onClick={() => setOpen(true)}>
+            <Icon name="image" className="h-4 w-4" />
+            {value ? 'Almashtirish' : 'Rasm tanlash / yuklash'}
           </button>
-        )}
+          <button
+            type="button"
+            className="btn-outline"
+            disabled={uploading}
+            onClick={() => void handlePasteClick()}
+            title="Nusxalangan rasmni qo‘yish (Ctrl+V)"
+          >
+            <Icon name="clipboard" className="h-4 w-4" />
+            Ctrl+V
+          </button>
+          {value && (
+            <button type="button" className="btn-outline !text-red-600" disabled={uploading} onClick={() => onChange('')}>
+              Olib tashlash
+            </button>
+          )}
+        </div>
       </div>
+      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
       {open && (
         <MediaPicker
           kinds={['image']}
@@ -356,6 +594,15 @@ export function FieldInput({ field, value, onChange, lang, siteOptions, options 
         <div>
           {label}
           <ImageField value={String(value ?? '')} onChange={onChange} />
+          {help}
+        </div>
+      );
+
+    case 'html':
+      return (
+        <div>
+          {label}
+          <HtmlFileField value={String(value ?? '')} onChange={onChange} />
           {help}
         </div>
       );

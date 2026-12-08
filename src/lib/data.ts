@@ -9,6 +9,7 @@ import {
   demoPrograms,
   demoSettings,
   demoStaff,
+  demoTests,
 } from '@/lib/demo';
 import { createPublicClient } from '@/lib/supabase/public';
 import type { Site } from '@/lib/site';
@@ -27,6 +28,7 @@ import type {
   SearchType,
   SiteSettings,
   Staff,
+  TestItem,
 } from '@/lib/types';
 
 import { searchTerms } from '@/lib/search';
@@ -380,6 +382,40 @@ export async function getEventsPage(opts: {
     const { data, count, error } = await q.range(from, from + limit - 1);
     if (error) throw error;
     return { rows: (data ?? []) as EventRow[], total: count ?? 0 };
+  });
+}
+
+export async function getTests(site: Site): Promise<TestItem[]> {
+  return safe([], async () => {
+    if (DEMO) return demoTests.filter((t) => t.site === site);
+    const db = createPublicClient();
+    if (!db) return [];
+    const { data, error } = await db
+      .from('tests')
+      .select('id, site, slug, subject, description, teacher, question_count, duration_minutes, html_path, cover_url, sort_order, view_count')
+      .eq('site', site)
+      .eq('published', true)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as TestItem[];
+  });
+}
+
+export async function getTestBySlug(site: Site, slug: string): Promise<TestItem | null> {
+  return safe(null, async () => {
+    if (DEMO) return demoTests.find((t) => t.site === site && t.slug === slug) ?? null;
+    const db = createPublicClient();
+    if (!db) return null;
+    const { data, error } = await db
+      .from('tests')
+      .select('id, site, slug, subject, description, teacher, question_count, duration_minutes, html_path, cover_url, sort_order, view_count')
+      .eq('site', site)
+      .eq('slug', slug)
+      .eq('published', true)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as TestItem) ?? null;
   });
 }
 

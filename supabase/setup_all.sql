@@ -736,6 +736,56 @@ alter table public.programs    add column if not exists auto_langs text[] not nu
 alter table public.staff       add column if not exists auto_langs text[] not null default '{}';
 alter table public.departments add column if not exists auto_langs text[] not null default '{}';
 
+-- ---------- 2026-11-27: "Elektron kutubxona" (library) va "Raqamli ta'lim resurslari" - RTR (resource) ----------
+alter table public.posts add column if not exists external_url text;
+alter table public.posts add column if not exists author text;
+
+-- ---------- 2026-12-09: HTML onlayn testlar (public.tests) ----------
+create table if not exists public.tests (
+  id uuid primary key default gen_random_uuid(),
+  site text not null default 'main' check (site in ('main', 'talimsifati')),
+  slug text not null,
+  subject jsonb not null default '{}'::jsonb,
+  description jsonb not null default '{}'::jsonb,
+  teacher text,
+  question_count int,
+  duration_minutes int,
+  html_path text not null,
+  cover_url text,
+  sort_order int not null default 0,
+  published boolean not null default true,
+  view_count bigint not null default 0,
+  auto_langs text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (site, slug)
+);
+create index if not exists tests_public_idx on public.tests (site, published, sort_order, created_at desc);
+drop trigger if exists tests_updated_at on public.tests;
+create trigger tests_updated_at before update on public.tests
+  for each row execute function public.set_updated_at();
+drop trigger if exists tests_audit on public.tests;
+create trigger tests_audit after insert or update or delete on public.tests
+  for each row execute function public.audit_trigger();
+
+alter table public.tests enable row level security;
+drop policy if exists "tests: ommaviy o'qish" on public.tests;
+create policy "tests: ommaviy o'qish" on public.tests for select using (published);
+
+create or replace function public.track_test_view(p_test_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.tests set view_count = view_count + 1 where id = p_test_id and published = true;
+end $$;
+grant execute on function public.track_test_view(uuid) to anon, authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('tests', 'tests', false, 52428800, array['text/html', 'application/xhtml+xml'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
 -- ---------- Qidiruv ----------
 -- jsonb {"uz": "...", "ru": "..."} dagi barcha tillar matnini bitta qatorga yig'adi
 create or replace function public.i18n_text(j jsonb)
@@ -751,7 +801,7 @@ returns text language sql immutable as $$
   select lower(regexp_replace(coalesce(t, ''), '[ʻʼ‘’`´'']', '', 'g'))
 $$;
 
--- Sayt bo'yicha qidiruv: posts (news/announcement), events, albums, programs (faqat main), pages.
+-- Sayt bo'yicha qidiruv: posts, events, albums, programs (faqat main), pages, tests.
 -- p_terms: so'zlar (hammasi topilishi kerak), p_types: bo'sh bo'lsa hamma tur.
 -- RLS amal qiladi (security invoker): faqat chop etilgan kontent qaytadi.
 create or replace function public.search_content(
@@ -765,7 +815,7 @@ returns table (
   type text, id uuid, slug text, title jsonb, snippet jsonb,
   cover_url text, at timestamptz, total bigint
 )
-language sql stable security invoker as $$
+language sql stable security invoker set search_path = '' as $$
   with terms as (
     select public.search_norm(t) as t from unnest(p_terms) as t where length(trim(t)) > 0
   ),
@@ -785,7 +835,7 @@ language sql stable security invoker as $$
     select 'album', a.id, a.slug, a.title, a.description, a.cover_url, a.published_at,
            public.search_norm(public.i18n_text(a.title)),
            public.search_norm(public.i18n_text(a.title) || ' ' || public.i18n_text(a.description))
-    from public.albums a where a.site = p_site and a.published
+    from public.albums a where a.site = p_site and a.published and a.published_at <= now()
     union all
     select 'program', g.id, g.slug, g.name, g.description, g.cover_url, g.created_at,
            public.search_norm(public.i18n_text(g.name)),
@@ -796,6 +846,11 @@ language sql stable security invoker as $$
            public.search_norm(public.i18n_text(s.title)),
            public.search_norm(public.i18n_text(s.title) || ' ' || public.i18n_text(s.body))
     from public.pages s where s.site = p_site and s.published
+    union all
+    select 'test', t.id, t.slug, t.subject, t.description, t.cover_url, t.created_at,
+           public.search_norm(public.i18n_text(t.subject)),
+           public.search_norm(public.i18n_text(t.subject) || ' ' || public.i18n_text(t.description) || ' ' || coalesce(t.teacher, ''))
+    from public.tests t where t.site = p_site and t.published
   ),
   hits as (
     select d.*,
@@ -813,10 +868,3 @@ language sql stable security invoker as $$
 $$;
 
 grant execute on function public.search_content(text, text[], text[], int, int) to anon, authenticated;
-
-
--- =====================================================================
--- 2026-11-27: "Elektron kutubxona" (library) va "Raqamli ta'lim resurslari" - RTR (resource)
--- =====================================================================
-alter table public.posts add column if not exists external_url text;
-alter table public.posts add column if not exists author text;

@@ -20,6 +20,7 @@ const TYPE_ICON: Record<SearchType, IconName> = {
   page: 'file',
   library: 'book',
   resource: 'globe',
+  test: 'clipboard',
 };
 
 function hitHref(base: string, h: SearchHit): string {
@@ -32,6 +33,8 @@ function hitHref(base: string, h: SearchHit): string {
       return `${base}/library/${h.slug}`;
     case 'resource':
       return `${base}/resources/${h.slug}`;
+    case 'test':
+      return `${base}/tests/${h.slug}`;
     case 'event':
       return `${base}/events/${h.slug}`;
     case 'album':

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import type { AttachmentKind, AttachmentsConfig } from '@/lib/admin/resources';
+import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
+import { uploadFile } from '@/lib/admin/upload';
 import Icon, { type IconName } from '@/components/Icon';
 import MediaPicker from './MediaPicker';
 
@@ -36,6 +38,39 @@ export default function AttachmentsEditor({
 }) {
   const [pickerKind, setPickerKind] = useState<'image' | 'video' | 'file' | null>(null);
   const [embedUrl, setEmbedUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function uploadMany(files: FileList | File[] | null) {
+    const list = files ? Array.from(files) : [];
+    if (list.length === 0) return;
+    setUploading(true);
+    setError(null);
+    const added: AttachmentItem[] = [];
+    for (const file of list) {
+      try {
+        const row = await uploadFile(file);
+        if (config.kinds.includes(row.kind)) {
+          added.push({ kind: row.kind, url: row.url, text: '' });
+        } else {
+          setError(`"${file.name}" bu bo‘limda ruxsat etilmagan.`);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+      }
+    }
+    setUploading(false);
+    if (added.length > 0) onChange([...items, ...added]);
+  }
+
+  async function onPasteClick() {
+    setError(null);
+    const mode = config.kinds.every((k) => k === 'image' || k === 'embed') ? 'image' : 'any';
+    const { files, hint } = await readFilesFromClipboard(mode);
+    if (files.length > 0) await uploadMany(files);
+    else if (hint) setError(hint);
+  }
 
   function move(index: number, dir: -1 | 1) {
     const target = index + dir;
@@ -55,15 +90,49 @@ export default function AttachmentsEditor({
   const mediaKinds = config.kinds.filter((k): k is 'image' | 'video' | 'file' => k !== 'embed');
 
   return (
-    <div className="space-y-3">
+    <div
+      tabIndex={0}
+      onPaste={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+        const mode = config.kinds.every((k) => k === 'image' || k === 'embed') ? 'image' : 'any';
+        const files = filesFromPasteData(e.clipboardData, mode);
+        if (files.length > 0) {
+          e.preventDefault();
+          void uploadMany(files);
+        }
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void uploadMany(e.dataTransfer.files);
+      }}
+      className={`space-y-3 rounded-xl outline-none transition ${dragging ? 'bg-[var(--accent-soft)] p-3 ring-2 ring-dashed ring-accent' : ''}`}
+    >
       <div className="flex flex-wrap gap-2">
         {mediaKinds.map((k) => (
-          <button key={k} type="button" className="btn-outline" onClick={() => setPickerKind(k)}>
+          <button key={k} type="button" className="btn-outline" disabled={uploading} onClick={() => setPickerKind(k)}>
             <Icon name={ADD_LABEL[k]?.icon ?? 'plus'} className="h-[18px] w-[18px]" />
             {ADD_LABEL[k]?.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="btn-outline"
+          disabled={uploading}
+          onClick={() => void onPasteClick()}
+          title="Nusxalangan rasm/faylni qo‘yish (Ctrl+V)"
+        >
+          <Icon name="clipboard" className="h-[18px] w-[18px]" />
+          {uploading ? 'Yuklanmoqda…' : 'Ctrl+V'}
+        </button>
       </div>
+      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">{error}</p>}
 
       {config.kinds.includes('embed') && (
         <div className="flex gap-2">

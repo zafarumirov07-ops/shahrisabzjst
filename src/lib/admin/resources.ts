@@ -12,6 +12,7 @@ export type FieldType =
   | 'select'
   | 'datetime'
   | 'image'
+  | 'html'
   | 'i18n'
   | 'i18n-textarea'
   | 'i18n-markdown'
@@ -240,6 +241,45 @@ export const RESOURCES: Record<string, Resource> = {
     externalHelp: "O'qituvchining RTR sayti, masalan https://komilova-huquq.vercel.app (kartochkada \"Resursga o'tish\" tugmasi chiqadi)",
     attachmentsLabel: "Qo'llanma fayllari, rasmlar, videolar",
   }),
+
+  tests: {
+    key: 'tests',
+    table: 'tests',
+    plural: 'Onlayn testlar',
+    singular: 'Onlayn test',
+    hasSite: true,
+    fields: [
+      SITE_FIELD,
+      { name: 'subject', label: 'Fan nomi', type: 'i18n', required: true },
+      { name: 'slug', label: 'Havola (slug)', type: 'slug', from: 'subject', help: "Bo'sh qoldirsangiz fan nomidan avtomatik yaratiladi" },
+      {
+        name: 'html_path',
+        label: 'HTML test fayli',
+        type: 'html',
+        required: true,
+        help: "Bitta tayyor .html fayl yuklang (CSS va JS ichida jamlangan, 50 MB gacha)",
+      },
+      { name: 'description', label: 'Qisqa tavsif', type: 'i18n-textarea', help: "Kartochkada ko'rinadi: bosqich, yo'nalish yoki test haqida izoh" },
+      { name: 'teacher', label: "O'qituvchi (F.I.Sh.)", type: 'text' },
+      { name: 'question_count', label: 'Savollar soni', type: 'number', help: 'Ixtiyoriy (masalan: 30)' },
+      { name: 'duration_minutes', label: 'Ajratilgan vaqt (daqiqa)', type: 'number', help: 'Ixtiyoriy (masalan: 45)' },
+      { name: 'cover_url', label: 'Muqova rasmi (ixtiyoriy)', type: 'image' },
+      { name: 'sort_order', label: 'Tartib raqami (kichigi birinchi)', type: 'number' },
+      { name: 'published', label: "Saytda ko'rsatilsin", type: 'checkbox' },
+    ],
+    defaults: { published: true, sort_order: 0 },
+    columns: [
+      { label: 'Fan nomi', field: 'subject', kind: 'i18n' },
+      { label: "O'qituvchi", field: 'teacher', kind: 'text' },
+      { label: 'Sayt', field: 'site', kind: 'site' },
+      { label: "Ko'rinadi", field: 'published', kind: 'bool' },
+      { label: 'Ishlangan', field: 'view_count', kind: 'number' },
+    ],
+    orderBy: { column: 'sort_order', ascending: true },
+    filters: [
+      { field: 'published', label: 'Holati', options: [{ value: 'true', label: "Ko'rinadi" }, { value: 'false', label: 'Yashirin' }] },
+    ],
+  },
 
   events: {
     key: 'events',

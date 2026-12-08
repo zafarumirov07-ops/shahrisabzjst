@@ -1,8 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteMedia } from '@/app/admin/actions';
 import Icon from '@/components/Icon';
+import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
 import { uploadFile, type MediaRow } from '@/lib/admin/upload';
 import { fileSizeLabel } from '@/lib/utils';
 
@@ -10,15 +11,17 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
   const [items, setItems] = useState<MediaRow[]>(initial);
   const [filter, setFilter] = useState<'all' | MediaRow['kind']>('all');
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
+  const onFiles = useCallback(async (files: FileList | File[] | null) => {
+    const list = files ? Array.from(files) : [];
+    if (list.length === 0) return;
     setUploading(true);
     setError(null);
-    for (const file of Array.from(files)) {
+    for (const file of list) {
       try {
         const row = await uploadFile(file);
         setItems((cur) => [row, ...cur]);
@@ -28,6 +31,27 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
     }
     setUploading(false);
     if (inputRef.current) inputRef.current.value = '';
+  }, []);
+
+  useEffect(() => {
+    function onWinPaste(e: ClipboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const pasted = filesFromPasteData(e.clipboardData, 'any');
+      if (pasted.length > 0) {
+        e.preventDefault();
+        void onFiles(pasted);
+      }
+    }
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [onFiles]);
+
+  async function onPasteClick() {
+    setError(null);
+    const { files, hint } = await readFilesFromClipboard('any');
+    if (files.length > 0) await onFiles(files);
+    else if (hint) setError(hint);
   }
 
   async function remove(item: MediaRow) {
@@ -50,7 +74,19 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
   const shown = filter === 'all' ? items : items.filter((i) => i.kind === filter);
 
   return (
-    <div className="space-y-5">
+    <div
+      className={`space-y-5 rounded-2xl transition ${dragging ? 'bg-[var(--accent-soft)] p-3 ring-2 ring-dashed ring-accent' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void onFiles(e.dataTransfer.files);
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           {(['all', 'image', 'video', 'file'] as const).map((k) => (
@@ -59,16 +95,26 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
             </button>
           ))}
         </div>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <input ref={inputRef} type="file" multiple className="hidden" onChange={(e) => void onFiles(e.target.files)} />
           <button type="button" className="btn" disabled={uploading} onClick={() => inputRef.current?.click()}>
             <Icon name="upload" className="h-[18px] w-[18px]" />
             {uploading ? 'Yuklanmoqda…' : 'Fayl yuklash'}
           </button>
+          <button
+            type="button"
+            className="btn-outline"
+            disabled={uploading}
+            onClick={() => void onPasteClick()}
+            title="Nusxalangan rasm/faylni qo‘yish (Ctrl+V)"
+          >
+            <Icon name="clipboard" className="h-[18px] w-[18px]" />
+            Ctrl+V
+          </button>
         </div>
       </div>
       <p className="text-xs text-muted">
-        Bitta fayl 50 MB gacha. Katta videolarni YouTube ga joylab, post ichida &quot;Video havola&quot; sifatida qo‘shing. Rasmlar avtomatik siqiladi.
+        Fayllarni shu yerga tashlang (drag-drop), Ctrl+V bosing yoki tugmadan tanlang. Bitta fayl 50 MB gacha. Katta videolarni YouTube ga joylab, post ichida &quot;Video havola&quot; sifatida qo‘shing. Rasmlar avtomatik siqiladi.
       </p>
       {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
 

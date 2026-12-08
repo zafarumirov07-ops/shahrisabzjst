@@ -180,7 +180,12 @@ function QuickRow({
         </Reveal>
 
         <Reveal anim="right">
-          <div className="grid h-full gap-1 rounded-ios p-2 text-white shadow-ios-lg sm:grid-cols-3" style={{ background: 'var(--panel-grad)' }}>
+          <div
+            className={`grid h-full gap-1 rounded-ios p-2 text-white shadow-ios-lg ${
+              items.length >= 4 ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3'
+            }`}
+            style={{ background: 'var(--panel-grad)' }}
+          >
             {items.map((it) => {
               const inner = (
                 <>
@@ -273,6 +278,7 @@ async function MainHome(ctx: Ctx) {
         moreLabel={dict.home.cards.more}
         items={[
           { href: `${base}/admission`, icon: 'graduation', title: dict.home.cards.admission, text: dict.home.cards.admissionText },
+          { href: `${base}/tests`, icon: 'clipboard', title: dict.home.cards.tests, text: dict.home.cards.testsText },
           { href: siteUrl('talimsifati', locale), icon: 'shield', title: dict.home.cards.quality, text: dict.home.cards.qualityText, external: true },
           { href: `${base}/gallery`, icon: 'image', title: dict.home.cards.gallery, text: dict.home.cards.galleryText },
         ]}

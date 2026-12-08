@@ -1,6 +1,6 @@
 'use client';
 
-import { createUploadTarget, registerMedia } from '@/app/admin/actions';
+import { createTestUploadTarget, createUploadTarget, registerMedia } from '@/app/admin/actions';
 import { createClient } from '@/lib/supabase/client';
 
 export type MediaRow = {
@@ -74,6 +74,28 @@ export async function uploadFile(original: File): Promise<MediaRow> {
   });
   if (reg.error || !reg.row) throw new Error(reg.error ?? 'Kutubxonaga yozib bo‘lmadi');
   return reg.row;
+}
+
+/** HTML test faylini to'g'ridan-to'g'ri yopiq 'tests' bucket'iga yuklaydi va yo'lini qaytaradi. */
+export async function uploadHtmlTest(file: File): Promise<string> {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (ext !== 'html' && ext !== 'htm') {
+    throw new Error('Faqat .html yoki .htm fayl yuklash mumkin.');
+  }
+  if (file.size === 0) throw new Error("Fayl bo'sh.");
+  if (file.size > MAX_BYTES) throw new Error(`"${file.name}" 50 MB dan katta.`);
+
+  const target = await createTestUploadTarget(file.name, file.size);
+  if (target.error || !target.path || !target.token) {
+    throw new Error(target.error ?? 'Yuklash manzili olinmadi');
+  }
+
+  const { error: upErr } = await createClient()
+    .storage.from('tests')
+    .uploadToSignedUrl(target.path, target.token, file, { contentType: 'text/html' });
+  if (upErr) throw new Error(`Yuklashda xatolik: ${upErr.message}`);
+
+  return target.path;
 }
 
 export function toLocalInput(iso: string | null | undefined): string {

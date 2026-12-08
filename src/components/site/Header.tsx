@@ -43,6 +43,7 @@ export function buildNav(site: Site, locale: Locale, dict: Dict): NavGroup[] {
     children: [
       { href: `${base}/library`, label: dict.nav.library, icon: 'book' },
       { href: `${base}/resources`, label: dict.nav.resources, icon: 'globe' },
+      { href: `${base}/tests`, label: dict.nav.tests, icon: 'clipboard' },
     ],
   };
 

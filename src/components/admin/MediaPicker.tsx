@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { listMedia } from '@/app/admin/actions';
 import Icon from '@/components/Icon';
+import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
 import { uploadFile, type MediaRow } from '@/lib/admin/upload';
 import { fileSizeLabel } from '@/lib/utils';
 
@@ -62,6 +63,7 @@ function MediaPickerInner({
   const [selected, setSelected] = useState<MediaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Kind>(kinds[0]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,24 +88,47 @@ function MediaPickerInner({
     });
   }
 
-  async function onFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    setUploading(true);
-    setError(null);
-    const uploaded: MediaRow[] = [];
-    for (const file of Array.from(files)) {
-      try {
-        uploaded.push(await uploadFile(file));
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+  const onFiles = useCallback(
+    async (files: FileList | File[] | null) => {
+      const list = files ? Array.from(files) : [];
+      if (list.length === 0) return;
+      setUploading(true);
+      setError(null);
+      const uploaded: MediaRow[] = [];
+      for (const file of list) {
+        try {
+          uploaded.push(await uploadFile(file));
+        } catch (e) {
+          setError(e instanceof Error ? e.message : 'Yuklashda xatolik');
+        }
+      }
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = '';
+      if (uploaded.length === 0) return;
+      // Yuklangan fayllar darrov tanlanadi
+      setSelected((cur) => (multiple ? [...cur, ...uploaded] : [uploaded[0]]));
+      await load();
+    },
+    [load, multiple],
+  );
+
+  useEffect(() => {
+    function onWinPaste(e: ClipboardEvent) {
+      const pasted = filesFromPasteData(e.clipboardData, filter === 'image' ? 'image' : 'any');
+      if (pasted.length > 0) {
+        e.preventDefault();
+        void onFiles(pasted);
       }
     }
-    setUploading(false);
-    if (inputRef.current) inputRef.current.value = '';
-    if (uploaded.length === 0) return;
-    // Yuklangan fayllar darrov tanlanadi
-    setSelected((cur) => (multiple ? [...cur, ...uploaded] : [uploaded[0]]));
-    await load();
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [filter, onFiles]);
+
+  async function onPasteClick() {
+    setError(null);
+    const { files, hint } = await readFilesFromClipboard(filter === 'image' ? 'image' : 'any');
+    if (files.length > 0) await onFiles(files);
+    else if (hint) setError(hint);
   }
 
   return (
@@ -137,12 +162,24 @@ function MediaPickerInner({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div
+          className={`flex-1 overflow-y-auto p-4 transition ${dragging ? 'bg-[var(--accent-soft)] ring-2 ring-inset ring-accent' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void onFiles(e.dataTransfer.files);
+          }}
+        >
           {error && <p className="mb-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
           {loading ? (
             <p className="py-10 text-center text-muted">Yuklanmoqda…</p>
           ) : items.length === 0 ? (
-            <p className="py-10 text-center text-muted">Bu turdagi fayllar hali yo&apos;q. Pastdagi tugma orqali yuklang.</p>
+            <p className="py-10 text-center text-muted">Bu turdagi fayllar hali yo&apos;q. Faylni shu yerga tashlang, Ctrl+V bosing yoki pastdagi tugma orqali yuklang.</p>
           ) : (
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
               {items.map((it) => (
@@ -158,7 +195,7 @@ function MediaPickerInner({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={inputRef}
               type="file"
@@ -170,6 +207,16 @@ function MediaPickerInner({
             <button type="button" className="btn-outline" disabled={uploading} onClick={() => inputRef.current?.click()}>
               <Icon name="upload" className="h-[18px] w-[18px]" />
               {uploading ? 'Yuklanmoqda…' : 'Yangi fayl yuklash'}
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={uploading}
+              onClick={() => void onPasteClick()}
+              title="Nusxalangan fayl/rasmni qo‘yish (Ctrl+V)"
+            >
+              <Icon name="clipboard" className="h-[18px] w-[18px]" />
+              Ctrl+V
             </button>
           </div>
           <button
