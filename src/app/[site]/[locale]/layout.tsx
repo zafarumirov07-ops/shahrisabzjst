@@ -53,7 +53,7 @@ export default async function SiteLayout({
     // data-site: Ta'lim sifati sayti o'z rang mavzusini oladi (globals.css)
     <html lang={HTML_LANG[locale]} data-site={site} className={sans.variable} suppressHydrationWarning>
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-screen font-sans antialiased">
