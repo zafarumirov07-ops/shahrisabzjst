@@ -21,45 +21,49 @@ function Section({ site, section, lang }: { site: string; section: SettingsSecti
   const [pending, startTransition] = useTransition();
 
   return (
-    <form
-      className="card space-y-5 p-5 sm:p-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setMsg(null);
-        startTransition(async () => {
-          const res = await saveSetting(site, section.key, values);
-          setMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: 'Saqlandi' });
-        });
-      }}
-    >
-      <div>
-        <h2 className="text-lg font-bold">{section.title}</h2>
-        {section.description && <p className="text-sm text-muted">{section.description}</p>}
-      </div>
-      {section.fields.map((f) => (
-        <FieldInput
-          key={f.name}
-          field={f}
-          value={values[f.name]}
-          lang={lang}
-          onChange={(v) => {
-            setMsg(null);
-            setValues((cur) => ({ ...cur, [f.name]: v }));
-          }}
-        />
-      ))}
-      <div className="flex items-center gap-3">
-        <button type="submit" className="btn" disabled={pending}>
-          {pending ? 'Saqlanmoqda…' : 'Saqlash'}
-        </button>
-        {msg && (
-          <span className={`inline-flex items-center gap-1 text-sm ${msg.ok ? 'text-emerald-600' : 'text-red-600'}`}>
-            {msg.ok && <Icon name="check" className="h-4 w-4" strokeWidth={2.4} />}
-            {msg.text}
-          </span>
-        )}
-      </div>
-    </form>
+    <section>
+      <p className="ios-section-title">{section.title}</p>
+      <form
+        className="ios-group space-y-5 p-4 sm:p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setMsg(null);
+          startTransition(async () => {
+            const res = await saveSetting(site, section.key, values);
+            setMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: 'Saqlandi' });
+          });
+        }}
+      >
+        {section.description && <p className="text-[13.5px] text-muted">{section.description}</p>}
+        {section.fields.map((f) => (
+          <FieldInput
+            key={f.name}
+            field={f}
+            value={values[f.name]}
+            lang={lang}
+            onChange={(v) => {
+              setMsg(null);
+              setValues((cur) => ({ ...cur, [f.name]: v }));
+            }}
+          />
+        ))}
+        <div className="flex items-center gap-3 pt-1">
+          <button type="submit" className="btn" disabled={pending}>
+            {pending ? 'Saqlanmoqda…' : 'Saqlash'}
+          </button>
+          {msg && (
+            <span
+              className={`inline-flex items-center gap-1 text-[14px] font-semibold ${
+                msg.ok ? 'text-[var(--ios-green)]' : 'text-[var(--ios-red)]'
+              }`}
+            >
+              {msg.ok && <Icon name="check" className="h-4 w-4" strokeWidth={2.6} />}
+              {msg.text}
+            </span>
+          )}
+        </div>
+      </form>
+    </section>
   );
 }
 

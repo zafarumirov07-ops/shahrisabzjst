@@ -455,7 +455,7 @@ export function ImageField({ value, onChange }: { value: string; onChange: (v: s
     >
       <div
         className={`flex flex-wrap items-center gap-4 rounded-xl border border-dashed p-3 transition ${
-          dragging || waitingPaste ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-page/60'
+          dragging || waitingPaste ? 'border-accent bg-[var(--accent-soft)]' : 'border-line bg-[var(--surface-3)]'
         }`}
       >
         <div className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-page text-center text-xs text-muted">
@@ -581,16 +581,24 @@ export function FieldInput({ field, value, onChange, lang, siteOptions, options 
 
     case 'checkbox':
       return (
-        <label className="flex cursor-pointer items-center gap-3 py-1">
-          <input
+        <div className="flex items-center justify-between gap-4 rounded-[11px] bg-[var(--surface-3)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <label htmlFor={id} className="block cursor-pointer text-[14.5px] font-medium text-fg">
+              {field.label}
+            </label>
+            {help}
+          </div>
+          <button
             id={id}
-            type="checkbox"
-            className="h-5 w-5 accent-[var(--accent)]"
-            checked={Boolean(value)}
-            onChange={(e) => onChange(e.target.checked)}
-          />
-          <span className="text-sm font-medium">{field.label}</span>
-        </label>
+            type="button"
+            role="switch"
+            aria-checked={Boolean(value)}
+            onClick={() => onChange(!Boolean(value))}
+            className="ios-switch"
+          >
+            <span className="ios-switch-thumb" />
+          </button>
+        </div>
       );
 
     case 'select':

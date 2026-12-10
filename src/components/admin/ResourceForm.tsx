@@ -27,7 +27,6 @@ export default function ResourceForm({
   initial: Values;
   initialAttachments: AttachmentItem[];
   siteOptions: Option[];
-  /** field.name -> variantlar (optionsFrom orqali yuklangan) */
   dynamicOptions: Record<string, Option[]>;
 }) {
   const router = useRouter();
@@ -48,7 +47,6 @@ export default function ResourceForm({
   const hasI18n = resource.fields.some((f) => f.type.startsWith('i18n'));
   const listHref = `/admin/r/${resource.key}`;
 
-  // Qaysi tillarda matn to'ldirilgani (tab yonidagi nuqta uchun)
   const filled = useMemo(() => {
     const out = Object.fromEntries(LOCALES.map((l) => [l, false])) as Record<Locale, boolean>;
     for (const f of resource.fields) {
@@ -63,7 +61,6 @@ export default function ResourceForm({
     setSaved(false);
     setValues((cur) => {
       const next = { ...cur, [field.name]: value };
-      // Slug sarlavhadan avtomatik hosil bo'ladi (qo'lda tahrirlanmaguncha)
       const slugField = resource.fields.find((f) => f.type === 'slug');
       if (slugField && field.name === slugField.from && !slugTouched) {
         const v = value as Partial<Record<Locale, string>> | undefined;
@@ -101,58 +98,95 @@ export default function ResourceForm({
   return (
     <form onSubmit={submit} className="space-y-6">
       {error && (
-        <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-600">
+        <div
+          role="alert"
+          className="rounded-[14px] bg-[var(--ios-red-soft)] px-4 py-3.5 text-[14px] font-medium text-[var(--ios-red)]"
+        >
           {error}
         </div>
       )}
 
       {hasI18n && (
-        <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-3 rounded-xl bg-page/90 px-1 py-2 backdrop-blur">
-          <span className="text-sm font-medium text-muted">Matn tili:</span>
-          <LangTabs lang={lang} onChange={setLang} filled={filled} />
-          <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-            <input type="checkbox" checked={autoTranslate} onChange={(e) => setAutoTranslate(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-            Bo‘sh tillarga avto tarjima
-          </label>
-          <span className="basis-full text-xs text-muted">
-            Bitta tilda yozing, qolganlari avtomatik to‘ldiriladi (kirill — avtomatik o‘giriladi, ru/en — tarjima). Qo‘lda yozganingiz hech qachon o‘zgarmaydi.
-            {autoLangs.length > 0 && <> Avto tarjima qilingan: {[...new Set(autoLangs.map((k) => k.split('.')[1]))].join(', ')}.</>}
-          </span>
+        <div
+          className="ios-chrome sticky top-14 z-20 rounded-[14px] px-4 py-3 lg:top-3"
+          style={{ border: '0.5px solid var(--line)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[13px] font-semibold text-muted">Matn tili:</span>
+              <LangTabs lang={lang} onChange={setLang} filled={filled} />
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="text-[13.5px] font-medium text-fg">Avto tarjima</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoTranslate}
+                aria-label="Bo'sh tillarga avto tarjima"
+                onClick={() => setAutoTranslate((v) => !v)}
+                className="ios-switch"
+              >
+                <span className="ios-switch-thumb" />
+              </button>
+            </div>
+          </div>
+          <p className="mt-2 text-[12px] leading-snug text-muted">
+            Bitta tilda yozing, qolganlari avtomatik to‘ldiriladi (kirill — avtomatik o‘giriladi, ru/en — tarjima). Qo‘lda yozganingiz o‘zgarmaydi.
+            {autoLangs.length > 0 && <> Avto tarjima: {[...new Set(autoLangs.map((k) => k.split('.')[1]))].join(', ')}.</>}
+          </p>
         </div>
       )}
 
-      <div className="card space-y-5 p-5 sm:p-6">
-        {resource.fields.map((f) => (
-          <FieldInput
-            key={f.name}
-            field={f}
-            value={values[f.name]}
-            onChange={(v) => setField(f, v)}
-            lang={lang}
-            siteOptions={siteOptions}
-            options={dynamicOptions[f.name]}
-          />
-        ))}
+      <div>
+        <p className="ios-section-title">Asosiy ma’lumotlar</p>
+        <div className="ios-group space-y-5 p-4 sm:p-6">
+          {resource.fields.map((f) => (
+            <FieldInput
+              key={f.name}
+              field={f}
+              value={values[f.name]}
+              onChange={(v) => setField(f, v)}
+              lang={lang}
+              siteOptions={siteOptions}
+              options={dynamicOptions[f.name]}
+            />
+          ))}
+        </div>
       </div>
 
       {resource.attachments && (
-        <div className="card space-y-3 p-5 sm:p-6">
-          <h2 className="text-lg font-bold">{resource.attachments.label}</h2>
-          <AttachmentsEditor config={resource.attachments} items={attachments} onChange={(a) => { setSaved(false); setAttachments(a); }} />
+        <div>
+          <p className="ios-section-title">{resource.attachments.label}</p>
+          <div className="ios-group space-y-3 p-4 sm:p-6">
+            <AttachmentsEditor
+              config={resource.attachments}
+              items={attachments}
+              onChange={(a) => {
+                setSaved(false);
+                setAttachments(a);
+              }}
+            />
+          </div>
         </div>
       )}
 
-      <div className="flex items-center gap-3">
-        <button type="submit" className="btn" disabled={pending}>
-          {pending && <Spinner className="h-4 w-4" />}
-          {pending ? (autoTranslate && hasI18n ? 'Saqlanmoqda va tarjima qilinmoqda…' : 'Saqlanmoqda…') : 'Saqlash'}
-        </button>
-        <Link href={listHref} className="btn-outline">
-          Bekor qilish
-        </Link>
+      {/* Shaffof saqlash paneli */}
+      <div
+        className="ios-chrome sticky bottom-[4.75rem] z-20 flex flex-wrap items-center justify-between gap-3 rounded-[14px] px-4 py-3 lg:bottom-4"
+        style={{ border: '0.5px solid var(--line)' }}
+      >
+        <div className="flex items-center gap-2.5">
+          <button type="submit" className="btn" disabled={pending}>
+            {pending && <Spinner className="h-4 w-4" />}
+            {pending ? (autoTranslate && hasI18n ? 'Saqlanmoqda va tarjima…' : 'Saqlanmoqda…') : 'Saqlash'}
+          </button>
+          <Link href={listHref} className="ios-btn-gray">
+            Bekor qilish
+          </Link>
+        </div>
         {saved && (
-          <span className="inline-flex items-center gap-1 text-sm text-emerald-600">
-            <Icon name="check" className="h-4 w-4" strokeWidth={2.4} />
+          <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--ios-green)]">
+            <Icon name="check" className="h-4 w-4" strokeWidth={2.6} />
             Saqlandi
           </span>
         )}

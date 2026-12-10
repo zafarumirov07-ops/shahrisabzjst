@@ -33,31 +33,38 @@ function Cell({ col, row }: { col: Column; row: Row }) {
   const v = row[col.field];
   switch (col.kind) {
     case 'i18n':
-      return <span className="font-medium">{tr(v as never, 'uz') || '—'}</span>;
+      return <span className="font-medium text-fg">{tr(v as never, 'uz') || '—'}</span>;
     case 'site':
-      return <span className="chip">{SITE_LABEL[String(v)] ?? String(v)}</span>;
+      return <span className="chip ios-chip-gray">{SITE_LABEL[String(v)] ?? String(v)}</span>;
     case 'badge':
       return <span className="chip">{BADGE_LABEL[String(v)] ?? String(v)}</span>;
     case 'bool':
-      return v ? <Icon name="check" className="h-[18px] w-[18px] text-emerald-600" strokeWidth={2.4} /> : <span className="text-muted">—</span>;
+      return v ? (
+        <span className="chip ios-chip-green">
+          <Icon name="check" className="h-3 w-3" strokeWidth={2.8} />
+          Ha
+        </span>
+      ) : (
+        <span className="chip ios-chip-gray">Yo‘q</span>
+      );
     case 'date':
-      return <span className="whitespace-nowrap text-muted">{v ? formatDate(String(v), 'uz') : '—'}</span>;
+      return <span className="ios-num whitespace-nowrap text-muted">{v ? formatDate(String(v), 'uz') : '—'}</span>;
     case 'number':
-      return <span>{v == null ? '—' : String(v)}</span>;
+      return <span className="ios-num text-muted">{v == null ? '—' : Number(v).toLocaleString('uz-UZ')}</span>;
     case 'poststatus': {
-      if (row.status === 'draft') return <span className="chip !bg-amber-500/15 !text-amber-700">Qoralama</span>;
+      if (row.status === 'draft') return <span className="chip ios-chip-orange">Qoralama</span>;
       const at = row.published_at ? new Date(String(row.published_at)) : null;
       if (at && at.getTime() > Date.now()) {
         return (
-          <span className="chip !bg-sky-500/15 !text-sky-700" title={formatDateTime(at, 'uz')}>
+          <span className="chip" title={formatDateTime(at, 'uz')}>
             Rejalashtirilgan
           </span>
         );
       }
-      return <span className="chip">E&apos;lon qilingan</span>;
+      return <span className="chip ios-chip-green">E&apos;lon qilingan</span>;
     }
     default:
-      return <span>{v == null || v === '' ? '—' : String(v)}</span>;
+      return <span className="text-fg">{v == null || v === '' ? '—' : String(v)}</span>;
   }
 }
 
@@ -79,13 +86,13 @@ export default async function ResourceList({
   if (res.mainOnly && !sites.includes('main')) redirect('/admin');
 
   const primary = res.columns[0];
+  const restCols = res.columns.slice(1);
   const q = one('q').trim().slice(0, 80);
   const page = Math.max(1, Number.parseInt(one('page'), 10) || 1);
   const filterDefs = res.filters ?? [];
   const values: Record<string, string> = {};
   for (const f of [...filterDefs, { field: 'site' }]) if (one(f.field)) values[f.field] = one(f.field);
 
-  // Faqat ro'yxatda kerak ustunlar olinadi (uzun matnlar - body/excerpt - yuklanmaydi)
   const cols = new Set<string>(['id', ...res.columns.map((c) => c.field)]);
   if (res.columns.some((c) => c.kind === 'poststatus')) {
     cols.add('status');
@@ -105,7 +112,6 @@ export default async function ResourceList({
     if (values[f.field] && f.options.some((o) => o.value === values[f.field])) query = query.eq(f.field, values[f.field]);
   }
   if (q) {
-    // Apostrof variantlari (o' o‘ oʻ) bir xil topilishi uchun ularni "bitta belgi" bilan almashtiramiz
     const pattern = `%${q.replace(/[%,()*\]/g, ' ').replace(/[ʻʼ‘’`´']/g, '_')}%`;
     query =
       primary.kind === 'i18n'
@@ -130,12 +136,13 @@ export default async function ResourceList({
   return (
     <div className="space-y-5">
       <SavedToast />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">
-          {res.plural} <span className="text-base font-medium text-muted">({total})</span>
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="ios-large-title">{res.plural}</h1>
+          <span className="ios-num chip ios-chip-gray">{total}</span>
+        </div>
         <Link href={`/admin/r/${res.key}/new`} className="btn">
-          <Icon name="plus" className="h-[18px] w-[18px]" strokeWidth={2.2} />
+          <Icon name="plus" className="h-[17px] w-[17px]" strokeWidth={2.4} />
           Yangi qo‘shish
         </Link>
       </div>
@@ -147,61 +154,127 @@ export default async function ResourceList({
         siteOptions={res.hasSite ? SITE_OPTIONS.filter((o) => sites.includes(o.value as 'main' | 'talimsifati')) : []}
       />
 
-      {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error.message}</p>}
+      {error && (
+        <p className="rounded-[12px] bg-[var(--ios-red-soft)] px-4 py-3 text-sm font-medium text-[var(--ios-red)]">
+          {error.message}
+        </p>
+      )}
 
       {rows.length === 0 ? (
-        <div className="card p-10 text-center text-muted">
-          {q || Object.keys(values).length ? 'Hech narsa topilmadi.' : 'Hozircha hech narsa yo‘q. “Yangi qo‘shish” tugmasini bosing.'}
+        <div className="ios-group flex flex-col items-center gap-2 px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface2 text-muted">
+            <Icon name="folder" className="h-6 w-6" />
+          </span>
+          <p className="text-[15px] font-semibold text-fg">
+            {q || Object.keys(values).length ? 'Hech narsa topilmadi' : 'Hozircha bo‘sh'}
+          </p>
+          <p className="max-w-sm text-[13.5px] text-muted">
+            {q || Object.keys(values).length
+              ? 'Qidiruv so‘zini yoki filtrlarni o‘zgartirib ko‘ring.'
+              : 'Yangi yozuv yaratish uchun yuqoridagi “Yangi qo‘shish” tugmasini bosing.'}
+          </p>
         </div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <tr>
-                {res.columns.map((c) => (
-                  <th key={c.field} className="px-4 py-3 font-semibold">{c.label}</th>
-                ))}
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const label = String(
-                  primary.kind === 'i18n' ? tr(row[primary.field] as never, 'uz') : row[primary.field] ?? '',
-                );
-                return (
-                  <tr key={String(row.id)} className="border-b border-line last:border-0 hover:bg-page/60">
-                    {res.columns.map((c) => (
-                      <td key={c.field} className="px-4 py-3 align-middle">
-                        <Cell col={c} row={row} />
-                      </td>
+        <>
+          {/* Mobil (< md): Apple iOS Inset Grouped ro'yxat */}
+          <div className="ios-group ios-group-rows overflow-hidden md:hidden">
+            {rows.map((row) => {
+              const label = String(
+                primary.kind === 'i18n' ? tr(row[primary.field] as never, 'uz') : row[primary.field] ?? '',
+              );
+              return (
+                <div key={String(row.id)} className="px-4 py-3.5">
+                  <Link href={`/admin/r/${res.key}/${row.id}`} className="flex items-start justify-between gap-2">
+                    <span className="text-[15.5px] font-semibold leading-snug text-fg">{label || '—'}</span>
+                    <Icon name="chevron-right" className="mt-0.5 h-4 w-4 shrink-0 text-muted opacity-55" strokeWidth={2.2} />
+                  </Link>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    {restCols.map((c) => (
+                      <Cell key={c.field} col={c} row={row} />
                     ))}
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <Link href={`/admin/r/${res.key}/${row.id}`} className="link mr-2 text-sm font-semibold">
-                        Tahrirlash
-                      </Link>
-                      <DeleteButton resourceKey={res.key} id={String(row.id)} label={label} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-end gap-1">
+                    <Link
+                      href={`/admin/r/${res.key}/${row.id}`}
+                      className="rounded-[9px] px-2.5 py-1 text-[13.5px] font-semibold text-accent hover:bg-[var(--accent-soft)]"
+                    >
+                      Tahrirlash
+                    </Link>
+                    <DeleteButton resourceKey={res.key} id={String(row.id)} label={label} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop (md+): Apple iOS Inset Grouped jadval */}
+          <div className="ios-group hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[40rem] text-left text-[14px]">
+              <thead
+                className="text-[11.5px] font-semibold uppercase tracking-wider text-muted"
+                style={{ borderBottom: '0.5px solid var(--line)' }}
+              >
+                <tr>
+                  {res.columns.map((c) => (
+                    <th key={c.field} className="px-4 py-3 font-semibold">
+                      {c.label}
+                    </th>
+                  ))}
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, idx) => {
+                  const label = String(
+                    primary.kind === 'i18n' ? tr(row[primary.field] as never, 'uz') : row[primary.field] ?? '',
+                  );
+                  return (
+                    <tr
+                      key={String(row.id)}
+                      className="transition-colors hover:bg-surface2/60"
+                      style={idx > 0 ? { borderTop: '0.5px solid var(--line)' } : undefined}
+                    >
+                      {res.columns.map((c) => (
+                        <td key={c.field} className="px-4 py-3 align-middle">
+                          <Cell col={c} row={row} />
+                        </td>
+                      ))}
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <Link
+                          href={`/admin/r/${res.key}/${row.id}`}
+                          className="mr-1 rounded-[9px] px-2.5 py-1 text-[13.5px] font-semibold text-accent transition hover:bg-[var(--accent-soft)]"
+                        >
+                          Tahrirlash
+                        </Link>
+                        <DeleteButton resourceKey={res.key} id={String(row.id)} label={label} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {pages > 1 && (
         <nav className="flex items-center justify-between gap-3 text-sm" aria-label="Sahifalar">
           {page > 1 ? (
-            <Link href={href(page - 1)} className="btn-outline !px-4 !py-2">Oldingi</Link>
+            <Link href={href(page - 1)} className="ios-btn-gray">
+              <Icon name="chevron-left" className="h-4 w-4" strokeWidth={2.2} />
+              Oldingi
+            </Link>
           ) : (
             <span />
           )}
-          <span className="text-muted">
+          <span className="ios-num text-[13.5px] font-semibold text-muted">
             {page} / {pages}
           </span>
           {page < pages ? (
-            <Link href={href(page + 1)} className="btn-outline !px-4 !py-2">Keyingi</Link>
+            <Link href={href(page + 1)} className="ios-btn-gray">
+              Keyingi
+              <Icon name="chevron-right" className="h-4 w-4" strokeWidth={2.2} />
+            </Link>
           ) : (
             <span />
           )}

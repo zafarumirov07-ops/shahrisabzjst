@@ -76,17 +76,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Sayt sozlamalari</h1>
-      {sites.length > 1 && (
-        <div className="flex gap-2">
-          {sites.map((s) => (
-            <Link key={s} href={`/admin/settings?site=${s}`} className={s === site ? 'btn !py-1.5' : 'btn-outline !py-1.5'}>
-              {SITE_LABEL[s]}
-            </Link>
-          ))}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="ios-large-title">Sayt sozlamalari</h1>
+          {sites.length === 1 && <p className="mt-1 text-sm text-muted">{SITE_LABEL[site]}</p>}
         </div>
-      )}
-      {sites.length === 1 && <p className="text-sm text-muted">{SITE_LABEL[site]}</p>}
+        {sites.length > 1 && (
+          <div className="segmented" role="tablist" aria-label="Sayt">
+            {sites.map((s) => (
+              <Link key={s} href={`/admin/settings?site=${s}`} aria-current={s === site ? 'true' : undefined}>
+                {SITE_LABEL[s]}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
       <SettingsForm key={site} site={site} sections={sections} />
     </div>
   );

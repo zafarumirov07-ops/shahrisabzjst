@@ -11,7 +11,7 @@ export default async function MediaPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Media kutubxonasi</h1>
+      <h1 className="ios-large-title">Media kutubxonasi</h1>
       <MediaLibrary initial={(data ?? []) as MediaRow[]} />
     </div>
   );

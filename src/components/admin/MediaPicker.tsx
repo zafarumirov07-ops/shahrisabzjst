@@ -136,31 +136,46 @@ function MediaPickerInner({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3"
+      className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-surface shadow-2xl"
+        className="ios-sheet ios-sheet-modal flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
-          <h2 className="text-lg font-bold">Media kutubxonasi</h2>
+        <div className="flex justify-center pt-2 sm:hidden">
+          <span className="h-1.5 w-10 rounded-full bg-line" />
+        </div>
+        <div
+          className="ios-chrome flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+          style={{ borderBottom: '0.5px solid var(--line)' }}
+        >
+          <h2 className="text-[17px] font-bold text-fg">Media kutubxonasi</h2>
           <div className="flex items-center gap-2">
-            {kinds.length > 1 &&
-              kinds.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setFilter(k)}
-                  className={filter === k ? 'btn !py-1.5' : 'btn-outline !py-1.5'}
-                >
-                  {k === 'image' ? 'Rasmlar' : k === 'video' ? 'Videolar' : 'Fayllar'}
-                </button>
-              ))}
-            <button type="button" onClick={onClose} className="btn-outline !px-3 !py-1.5" aria-label="Yopish">
-              <Icon name="x" className="h-4 w-4" />
+            {kinds.length > 1 && (
+              <div className="segmented" role="tablist">
+                {kinds.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === k}
+                    onClick={() => setFilter(k)}
+                  >
+                    {k === 'image' ? 'Rasmlar' : k === 'video' ? 'Videolar' : 'Fayllar'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface2 text-fg transition hover:opacity-80"
+              aria-label="Yopish"
+            >
+              <Icon name="x" className="h-4 w-4" strokeWidth={2.2} />
             </button>
           </div>
         </div>

@@ -23,9 +23,9 @@ const TABLES: Record<string, string> = {
 };
 
 const ACTION: Record<string, { label: string; cls: string }> = {
-  INSERT: { label: 'Yaratildi', cls: '!bg-emerald-500/15 !text-emerald-700' },
-  UPDATE: { label: "O'zgartirildi", cls: '!bg-sky-500/15 !text-sky-700' },
-  DELETE: { label: "O'chirildi", cls: '!bg-red-500/15 !text-red-700' },
+  INSERT: { label: 'Yaratildi', cls: 'ios-chip-green' },
+  UPDATE: { label: "O'zgartirildi", cls: '' },
+  DELETE: { label: "O'chirildi", cls: 'ios-chip-red' },
 };
 
 type Json = Record<string, unknown> | null;
@@ -64,49 +64,63 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Tahrir tarixi</h1>
-      <p className="text-sm text-muted">Kim, qachon va nimani o‘zgartirgani (oxirgi 200 ta amal).</p>
+      <div>
+        <h1 className="ios-large-title">Tahrir tarixi</h1>
+        <p className="mt-1 text-[14px] text-muted">Kim, qachon va nimani o‘zgartirgani (oxirgi 200 ta amal).</p>
+      </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Link href="/admin/audit" className={!table ? 'btn !py-1' : 'btn-outline !py-1'}>
+      <div className="flex flex-wrap gap-1.5">
+        <Link
+          href="/admin/audit"
+          className={!table ? 'btn !rounded-full !px-3.5 !py-1.5 !text-[13px]' : 'ios-btn-gray !rounded-full !px-3.5 !py-1.5 !text-[13px]'}
+        >
           Barchasi
         </Link>
         {Object.entries(TABLES).map(([k, v]) => (
-          <Link key={k} href={`/admin/audit?table=${k}`} className={table === k ? 'btn !py-1' : 'btn-outline !py-1'}>
+          <Link
+            key={k}
+            href={`/admin/audit?table=${k}`}
+            className={table === k ? 'btn !rounded-full !px-3.5 !py-1.5 !text-[13px]' : 'ios-btn-gray !rounded-full !px-3.5 !py-1.5 !text-[13px]'}
+          >
             {v}
           </Link>
         ))}
       </div>
 
-      {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error.message}</p>}
+      {error && (
+        <p className="rounded-[12px] bg-[var(--ios-red-soft)] px-4 py-3 text-sm font-medium text-[var(--ios-red)]">
+          {error.message}
+        </p>
+      )}
 
-      <ul className="space-y-2">
-        {(data ?? []).length === 0 && <li className="card p-8 text-center text-muted">Yozuvlar yo‘q</li>}
+      <ul className="ios-group ios-group-rows overflow-hidden">
+        {(data ?? []).length === 0 && <li className="p-8 text-center text-sm text-muted">Yozuvlar yo‘q</li>}
         {(data ?? []).map((row) => {
           const a = ACTION[row.action as string];
           const diff = row.action === 'UPDATE' ? changes(row.old_data as Json, row.new_data as Json) : [];
           const subject = label(row.table_name as string, (row.new_data ?? row.old_data) as Json);
           return (
-            <li key={row.id as number} className="card p-4 text-sm">
+            <li key={row.id as number} className="px-4 py-3.5 text-[14px]">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`chip ${a?.cls ?? ''}`}>{a?.label ?? row.action}</span>
-                <span className="font-semibold">{TABLES[row.table_name as string] ?? row.table_name}</span>
+                <span className="font-semibold text-fg">{TABLES[row.table_name as string] ?? row.table_name}</span>
                 {subject && <span className="truncate text-muted">“{subject}”</span>}
-                <span className="ml-auto whitespace-nowrap text-xs text-muted">
+                <span className="ios-num ml-auto whitespace-nowrap text-xs text-muted">
                   {formatDateTime(row.at as string, 'uz')} · {(row.user_email as string) || 'admin'}
                 </span>
               </div>
               {diff.length > 0 && (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-xs font-semibold text-muted">
+                  <summary className="cursor-pointer text-xs font-semibold text-accent">
                     O‘zgargan maydonlar ({diff.length})
                   </summary>
-                  <ul className="mt-2 space-y-1 text-xs">
+                  <ul className="mt-2 space-y-1.5 rounded-[10px] bg-surface2/60 p-3 text-xs">
                     {diff.map((d) => (
                       <li key={d.key} className="break-words">
-                        <b>{d.key}:</b> <span className="text-red-600 line-through">{d.from}</span>{' '}
-                        <Icon name="arrow-right" className="inline h-3 w-3" />{' '}
-                        <span className="text-emerald-700">{d.to}</span>
+                        <b className="text-fg">{d.key}:</b>{' '}
+                        <span className="text-[var(--ios-red)] line-through">{d.from}</span>{' '}
+                        <Icon name="arrow-right" className="inline h-3 w-3 text-muted" />{' '}
+                        <span className="text-[var(--ios-green)]">{d.to}</span>
                       </li>
                     ))}
                   </ul>

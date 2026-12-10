@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Icon from '@/components/Icon';
 
-/** ?saved=1 bilan kelganda "Saqlandi" xabarini ko'rsatadi va manzildan belgini olib tashlaydi. */
+/** Apple iOS Dynamic Island uslubidagi yuqori suzuvchi bildirishnoma (?saved=1). */
 export default function SavedToast() {
   const [show, setShow] = useState<'ok' | 'quota' | 'error' | null>(null);
 
@@ -22,16 +22,23 @@ export default function SavedToast() {
   return (
     <div
       role="status"
-      className={`fixed bottom-5 left-1/2 z-[100] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-ios-lg ${
-        show === 'ok' ? 'bg-emerald-600' : 'bg-amber-600'
-      }`}
+      className="ios-toast ios-chrome fixed left-1/2 top-4 z-[120] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-full px-4 py-2.5 text-[14px] font-semibold text-fg shadow-lg"
+      style={{ border: '0.5px solid var(--line)' }}
     >
-      <Icon name="check" className="h-[18px] w-[18px] shrink-0" strokeWidth={2.6} />
-      {show === 'ok'
-        ? 'Saqlandi'
-        : show === 'quota'
-          ? 'Saqlandi, lekin tarjima xizmatining kunlik limiti tugagan: bo‘sh tillar keyin to‘ldiriladi (o‘zbekcha ko‘rsatiladi)'
-          : 'Saqlandi, lekin avto tarjima bajarilmadi (xizmat javob bermadi)'}
+      <span
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${
+          show === 'ok' ? 'bg-[var(--ios-green)]' : 'bg-[var(--ios-orange)]'
+        }`}
+      >
+        <Icon name={show === 'ok' ? 'check' : 'info'} className="h-3.5 w-3.5" strokeWidth={2.8} />
+      </span>
+      <span>
+        {show === 'ok'
+          ? 'Saqlandi'
+          : show === 'quota'
+            ? 'Saqlandi (tarjima limiti tugagan, bo‘sh tillar keyin to‘ldiriladi)'
+            : 'Saqlandi (avto tarjima xizmati javob bermadi)'}
+      </span>
     </div>
   );
 }

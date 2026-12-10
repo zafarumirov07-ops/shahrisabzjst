@@ -7,8 +7,8 @@ import type { ListFilter, Option } from '@/lib/admin/resources';
 import { Spinner } from './AdminNav';
 
 /**
- * Ro'yxat ustidagi qidiruv va filtrlar. O'zgarishlar URL (?q=&kind=...) orqali serverga boradi,
- * kutish paytida aylanuvchi ko'rsatkich chiqadi.
+ * Apple iOS qidiruv maydoni va filtrlar paneli.
+ * O'zgarishlar URL (?q=&kind=...) orqali serverga yuboriladi.
  */
 export default function ListToolbar({
   q,
@@ -35,7 +35,6 @@ export default function ListToolbar({
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname));
   };
 
-  // Matn kiritilganda 350 ms kutib qidiradi
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -54,24 +53,40 @@ export default function ListToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[14rem] flex-1">
-        <span className="sr-only">Qidirish</span>
-        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Sarlavha yoki nom bo‘yicha qidirish…"
-          className="w-full rounded-xl bg-surface2 py-2.5 pl-10 pr-3 text-[15px] outline-none focus:ring-2 focus:ring-[var(--accent)]"
-        />
-      </label>
+      <div className="relative min-w-[14rem] flex-1">
+        <label className="relative block">
+          <span className="sr-only">Qidirish</span>
+          <Icon
+            name="search"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted"
+          />
+          <input
+            type="search"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Qidirish…"
+            className="w-full rounded-[11px] bg-surface2 py-2.5 pl-10 pr-9 text-[15px] text-fg outline-none transition placeholder:text-muted focus:bg-surface focus:ring-2 focus:ring-accent"
+          />
+        </label>
+        {text && (
+          <button
+            type="button"
+            onClick={() => setText('')}
+            aria-label="Tozalash"
+            className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--muted-2)] text-surface transition hover:bg-muted"
+          >
+            <Icon name="x" className="h-3 w-3" strokeWidth={2.6} />
+          </button>
+        )}
+      </div>
+
       {all.map((f) => (
         <select
           key={f.field}
           aria-label={f.label}
           value={values[f.field] ?? ''}
           onChange={(e) => go({ ...values, q: text.trim(), [f.field]: e.target.value })}
-          className="rounded-xl bg-surface2 px-3 py-2.5 text-[14.5px] outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          className="rounded-[11px] bg-surface2 px-3.5 py-2.5 text-[14px] font-medium text-fg outline-none transition focus:bg-surface focus:ring-2 focus:ring-accent"
         >
           <option value="">{f.label}: hammasi</option>
           {f.options.map((o) => (

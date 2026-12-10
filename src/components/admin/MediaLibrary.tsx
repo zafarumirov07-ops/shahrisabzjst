@@ -6,6 +6,7 @@ import Icon from '@/components/Icon';
 import { filesFromPasteData, readFilesFromClipboard } from '@/lib/admin/clipboard';
 import { uploadFile, type MediaRow } from '@/lib/admin/upload';
 import { fileSizeLabel } from '@/lib/utils';
+import IosAlert from './IosAlert';
 
 export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
   const [items, setItems] = useState<MediaRow[]>(initial);
@@ -15,6 +16,8 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<MediaRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const onFiles = useCallback(async (files: FileList | File[] | null) => {
@@ -57,11 +60,17 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
     else if (hint) setNotice(hint);
   }
 
-  async function remove(item: MediaRow) {
-    if (!window.confirm(`"${item.name}" o‘chirilsinmi? Bu fayl ishlatilgan joylarda rasm ko‘rinmay qoladi.`)) return;
-    const res = await deleteMedia(item.id);
-    if (res.error) return setError(res.error);
-    setItems((cur) => cur.filter((i) => i.id !== item.id));
+  async function confirmRemove() {
+    if (!toDelete) return;
+    setDeleting(true);
+    const res = await deleteMedia(toDelete.id);
+    setDeleting(false);
+    if (res.error) {
+      setToDelete(null);
+      return setError(res.error);
+    }
+    setItems((cur) => cur.filter((i) => i.id !== toDelete.id));
+    setToDelete(null);
   }
 
   async function copy(url: string) {
@@ -91,9 +100,15 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="segmented" role="tablist" aria-label="Media turi">
           {(['all', 'image', 'video', 'file'] as const).map((k) => (
-            <button key={k} type="button" onClick={() => setFilter(k)} className={filter === k ? 'btn !py-1.5' : 'btn-outline !py-1.5'}>
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={filter === k}
+              onClick={() => setFilter(k)}
+            >
               {k === 'all' ? 'Barchasi' : k === 'image' ? 'Rasmlar' : k === 'video' ? 'Videolar' : 'Fayllar'}
             </button>
           ))}
@@ -150,7 +165,11 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
                       'Havolani nusxalash'
                     )}
                   </button>
-                  <button type="button" className="text-xs font-semibold text-red-600" onClick={() => void remove(item)}>
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-[var(--ios-red)] transition hover:opacity-75"
+                    onClick={() => setToDelete(item)}
+                  >
                     O‘chirish
                   </button>
                 </div>
@@ -159,6 +178,17 @@ export default function MediaLibrary({ initial }: { initial: MediaRow[] }) {
           ))}
         </ul>
       )}
+      <IosAlert
+        open={Boolean(toDelete)}
+        title="Faylni o‘chirish"
+        message={`"${toDelete?.name ?? ''}" o‘chirilsinmi? Bu fayl ishlatilgan joylarda rasm ko‘rinmay qoladi.`}
+        confirmLabel="O‘chirish"
+        cancelLabel="Bekor qilish"
+        destructive
+        busy={deleting}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => void confirmRemove()}
+      />
     </div>
   );
 }
